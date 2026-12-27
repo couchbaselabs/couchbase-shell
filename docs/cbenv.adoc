@@ -196,7 +196,7 @@ Flags:
   --default-collection <String> - the default collection to use with this cluster
   --tls-enabled <String> - whether or not to enable tls, defaults to true
   --tls-cert-path <String> - the path to the certificate to use with tls
-  --tls-accept-all-certs <String> - whether or not to accept all certs with tls, defaults to true
+  --tls-accept-all-certs - whether or not to accept all certs with tls, defaults to false
   --save - whether or not to add the cluster to the .cbsh config file, defaults to false
   --capella-organization <String> - capella organization that this cluster belongs to
 
@@ -230,7 +230,7 @@ Once registered the new cluster can be seen in the output of `cb-env managed`, a
 ╰───┴────────┴───────┴─────────────┴───────────────┴──────────────────────╯
 ```
 
-Note that by default although tls is enabled the shell will accept all certs. This can be changed with the `--tls-accept-all-certs` flag.
+By default, tls is enabled but certificates are validated. Pass the `--tls-accept-all-certs` flag to accept all certificates.
 
 === `cb-env llm`
 
