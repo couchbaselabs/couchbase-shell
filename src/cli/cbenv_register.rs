@@ -87,10 +87,9 @@ impl Command for CbEnvRegister {
                 "the path to the certificate to use with tls",
                 None,
             )
-            .named(
+            .switch(
                 "tls-accept-all-certs",
-                SyntaxShape::String,
-                "whether or not to accept all certs with tls, defaults to true",
+                "whether or not to accept all certs with tls, defaults to false",
                 None,
             )
             .switch(
@@ -144,9 +143,7 @@ fn clusters_register(
     let tls_enabled = call
         .get_flag(engine_state, stack, "tls-enabled")?
         .unwrap_or(true);
-    let tls_accept_all_certs = call
-        .get_flag(engine_state, stack, "tls-accept-all-certs")?
-        .unwrap_or(true);
+    let tls_accept_all_certs = call.has_flag(engine_state, stack, "tls-accept-all-certs")?;
     let cert_path = call.get_flag(engine_state, stack, "tls-cert-path")?;
     let save = call.has_flag(engine_state, stack, "save")?;
     let capella = call.get_flag(engine_state, stack, "capella-organization")?;
@@ -223,4 +220,137 @@ fn save_new_cluster_config(
     clusters.push(ClusterConfig::from((identifier.clone(), new_cluster)));
 
     update_config_file(guard, span, config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::ShellConfig;
+    use nu_protocol::debugger::WithoutDebug;
+    use nu_protocol::engine::{EngineState, Stack, StateWorkingSet};
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    fn new_state(config_path: Option<PathBuf>) -> Arc<Mutex<State>> {
+        Arc::new(Mutex::new(State::new(
+            HashMap::new(),
+            String::new(),
+            config_path,
+            HashMap::new(),
+            None,
+            None,
+            HashMap::new(),
+            None,
+        )))
+    }
+
+    fn run_register(state: Arc<Mutex<State>>, args: &[&str]) -> bool {
+        let mut engine_state = EngineState::new();
+        let command = format!(
+            "cb-env register test-cluster couchbase://127.0.0.1 --username Administrator --password password {}",
+            args.join(" ")
+        );
+        let (block, delta) = {
+            let mut working_set = StateWorkingSet::new(&engine_state);
+            working_set.add_decl(Box::new(CbEnvRegister::new(state)));
+            let block = nu_parser::parse(
+                &mut working_set,
+                Some("cbenv_register_test"),
+                command.as_bytes(),
+                false,
+            );
+            if !working_set.parse_errors.is_empty() || !working_set.compile_errors.is_empty() {
+                return false;
+            }
+            (block, working_set.render())
+        };
+        engine_state
+            .merge_delta(delta)
+            .expect("failed to register parsed cb-env register command");
+
+        let mut stack = Stack::new();
+        nu_engine::eval_block::<WithoutDebug>(
+            &engine_state,
+            &mut stack,
+            &block,
+            PipelineData::empty(),
+        )
+        .is_ok()
+    }
+
+    fn register_and_get_state(args: &[&str]) -> Arc<Mutex<State>> {
+        let state = new_state(None);
+        assert!(run_register(state.clone(), args));
+        state
+    }
+
+    fn accepts_all_certs(state: &Arc<Mutex<State>>) -> bool {
+        let guard = state.lock().unwrap();
+        let cluster = guard
+            .clusters()
+            .get("test-cluster")
+            .expect("cluster should be registered");
+        cluster
+            .tls_config()
+            .as_ref()
+            .expect("tls should be enabled")
+            .accept_all_certs()
+    }
+
+    #[test]
+    fn tls_accept_all_certs_is_a_switch() {
+        let signature = CbEnvRegister::new(new_state(None)).signature();
+        let flag = signature
+            .named
+            .iter()
+            .find(|flag| flag.long == "tls-accept-all-certs")
+            .expect("tls-accept-all-certs flag should be defined");
+
+        assert_eq!(None, flag.arg);
+        assert_eq!(
+            "whether or not to accept all certs with tls, defaults to false",
+            flag.desc
+        );
+    }
+
+    #[test]
+    fn register_accepts_all_certs_when_flag_is_present() {
+        let state = register_and_get_state(&["--tls-accept-all-certs"]);
+        assert!(accepts_all_certs(&state));
+    }
+
+    #[test]
+    fn register_does_not_accept_all_certs_when_flag_is_absent() {
+        let state = register_and_get_state(&[]);
+        assert!(!accepts_all_certs(&state));
+    }
+
+    #[test]
+    fn register_rejects_a_value_for_tls_accept_all_certs() {
+        let state = new_state(None);
+        assert!(!run_register(
+            state.clone(),
+            &["--tls-accept-all-certs", "true"]
+        ));
+        assert!(state.lock().unwrap().clusters().is_empty());
+    }
+
+    #[test]
+    fn register_saves_tls_accept_all_certs_as_a_boolean() {
+        let config_path =
+            std::env::temp_dir().join(format!("cbsh-register-test-{}.toml", uuid::Uuid::new_v4()));
+        std::fs::write(&config_path, "version = 1\n").expect("failed to create test config");
+
+        let state = new_state(Some(config_path.clone()));
+        let registered = run_register(state, &["--save", "--tls-accept-all-certs"]);
+        let saved = std::fs::read_to_string(&config_path);
+        let _ = std::fs::remove_file(&config_path);
+
+        assert!(registered);
+        let saved_config: ShellConfig =
+            toml::from_str(&saved.expect("failed to read saved config")).expect("invalid config");
+        let cluster = &saved_config.clusters()[0];
+        assert!(cluster.tls().enabled());
+        assert!(cluster.tls().accept_all_certs());
+    }
 }
