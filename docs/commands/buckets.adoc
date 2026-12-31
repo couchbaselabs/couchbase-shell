@@ -112,6 +112,8 @@ Drops the named bucket:
 
 Deletes all docs from the named buckets:
 
+Works against both Couchbase Server and Capella clusters. Flush must be enabled on the bucket (for example with `buckets create ... --flush` or `buckets update ... --flush`). On Capella the flush is performed through the Capella Management API, and the API key must have the Organization Owner, Project Owner, or Project Manager role.
+
 ```
 👤 Charlie 🏠 local
 > query "SELECT * FROM `travel-sample`" | length
