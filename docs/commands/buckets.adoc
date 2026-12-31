@@ -103,9 +103,8 @@ Drops the named bucket:
 > buckets drop default
 👤 Charlie 🏠 local
 > buckets
-╭────────────╮
-│ empty list │
-╰────────────╯
+Error:   × No buckets found
+help: Check that the active cluster has buckets and that your user has permission to list them
 ```
 
 ==== `buckets flush`

@@ -140,9 +140,8 @@ It can be dropped as follows:
 > columnar clusters drop My_Analytics
 👤 Charlie 🏠 remote in ☁️ default._default._default
 > columnar clusters
-╭────────────╮
-│ empty list │
-╰────────────╯
+Error:   × No columnar clusters found in project default
+help: You can change the active project with the `cb-env project` command
 ```
 
 ==== `columnar databases`

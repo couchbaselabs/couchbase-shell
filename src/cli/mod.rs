@@ -184,3 +184,99 @@ pub use vector_enrich_doc::VectorEnrichDoc;
 pub use vector_enrich_text::VectorEnrichText;
 pub use vector_search::VectorSearch;
 pub use version::Version;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nu_protocol::{ShellError, Span, Value};
+
+    fn assert_missing(result: Result<Vec<Value>, ShellError>, message: &str) {
+        match result {
+            Ok(values) => panic!("expected a not-found error, got {} values", values.len()),
+            Err(ShellError::Generic(err)) => {
+                assert_eq!(err.error.as_ref(), message);
+                assert!(err.help.is_some(), "expected help for {}", message);
+            }
+            Err(err) => panic!("expected a generic not-found error, got: {:?}", err),
+        }
+    }
+    #[test]
+    fn empty_entity_lists_return_not_found_errors() {
+        let span = Span::test_data();
+        assert_missing(buckets::finish_list(vec![], span), "No buckets found");
+        assert_missing(
+            clusters::finish_list(vec![], "test-project".into(), span),
+            "No clusters found in project test-project",
+        );
+        assert_missing(
+            credentials::finish_list(vec![], "test-cluster".into(), span),
+            "No credentials found in cluster test-cluster",
+        );
+        assert_missing(
+            collections::finish_list(vec![], "test-bucket".into(), "test-scope".into(), span),
+            "No collections found in scope test-scope of bucket test-bucket",
+        );
+        assert_missing(
+            scopes::finish_list(vec![], "test-bucket".into(), span),
+            "No scopes found in bucket test-bucket",
+        );
+        assert_missing(users::finish_list(vec![], span), "No users found");
+        assert_missing(
+            projects::finish_list(vec![], "test-org".into(), span),
+            "No projects found in organization test-org",
+        );
+        assert_missing(
+            analytics_buckets::finish_list(vec![], span),
+            "No analytics buckets found",
+        );
+        assert_missing(
+            analytics_datasets::finish_list(vec![], span),
+            "No analytics datasets found",
+        );
+        assert_missing(
+            analytics_dataverses::finish_list(vec![], span),
+            "No analytics dataverses found",
+        );
+        assert_missing(
+            analytics_indexes::finish_list(vec![], span),
+            "No analytics indexes found",
+        );
+        assert_missing(
+            analytics_links::finish_list(vec![], span),
+            "No analytics links found",
+        );
+        assert_missing(
+            query_indexes::finish_list(vec![], span),
+            "No query indexes found",
+        );
+        assert_missing(
+            columnar_databases::finish_list(vec![], span),
+            "No columnar databases found",
+        );
+    }
+    #[test]
+    fn non_empty_entity_lists_are_returned() {
+        let span = Span::test_data();
+        let values = || vec![Value::int(1, span)];
+        let results = vec![
+            buckets::finish_list(values(), span),
+            clusters::finish_list(values(), "test-project".into(), span),
+            credentials::finish_list(values(), "test-cluster".into(), span),
+            collections::finish_list(values(), "test-bucket".into(), "test-scope".into(), span),
+            scopes::finish_list(values(), "test-bucket".into(), span),
+            users::finish_list(values(), span),
+            projects::finish_list(values(), "test-org".into(), span),
+            analytics_buckets::finish_list(values(), span),
+            analytics_datasets::finish_list(values(), span),
+            analytics_dataverses::finish_list(values(), span),
+            analytics_indexes::finish_list(values(), span),
+            analytics_links::finish_list(values(), span),
+            query_indexes::finish_list(values(), span),
+            columnar_databases::finish_list(values(), span),
+        ];
+        for result in results {
+            let values = result.expect("non-empty lists must not return an error");
+            assert_eq!(values.len(), 1);
+        }
+    }
+}

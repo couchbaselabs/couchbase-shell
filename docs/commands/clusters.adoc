@@ -290,9 +290,8 @@ This deletes a cluster with the given name in the active project.
 > clusters drop GCP-CBShell
 👤 Charlie 🏠 remote in ☁️ default._default._default
 > clusters
-╭────────────╮
-│ empty list │
-╰────────────╯
+Error:   × No clusters found in project default
+help: You can change the active project with the `cb-env project` command
 ```
 
 ==== `clusters get`

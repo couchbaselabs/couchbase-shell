@@ -1,12 +1,13 @@
 use crate::cli::analytics_common::{read_analytics_response, send_analytics_query};
-use crate::cli::util::{cluster_identifiers_from, get_active_cluster};
+use crate::cli::error::analytics_entities_not_found_error;
+use crate::cli::util::{cluster_identifiers_from, ensure_not_empty, get_active_cluster};
 use crate::state::State;
 use log::debug;
 use nu_engine::command_prelude::Call;
 use nu_engine::CallExt;
 use nu_protocol::engine::{Command, EngineState, Stack};
 use nu_protocol::{
-    Category, IntoPipelineData, PipelineData, ShellError, Signature, SyntaxShape, Value,
+    Category, IntoPipelineData, PipelineData, ShellError, Signature, Span, SyntaxShape, Value,
 };
 use std::sync::{Arc, Mutex};
 use tokio::runtime::Runtime;
@@ -92,5 +93,11 @@ fn dataverses(
         )?);
     }
 
-    Ok(Value::list(results, span).into_pipeline_data())
+    Ok(Value::list(finish_list(results, span)?, span).into_pipeline_data())
+}
+
+pub(super) fn finish_list(results: Vec<Value>, span: Span) -> Result<Vec<Value>, ShellError> {
+    ensure_not_empty(results, || {
+        analytics_entities_not_found_error("analytics dataverses", span)
+    })
 }

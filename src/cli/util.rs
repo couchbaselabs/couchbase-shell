@@ -35,6 +35,18 @@ pub fn is_http_status(
     Ok(())
 }
 
+/// Returns the collected list, or a not-found error when it is empty.
+pub fn ensure_not_empty(
+    results: Vec<Value>,
+    not_found: impl FnOnce() -> ShellError,
+) -> Result<Vec<Value>, ShellError> {
+    if results.is_empty() {
+        return Err(not_found());
+    }
+
+    Ok(results)
+}
+
 pub fn convert_row_to_nu_value(
     v: &serde_json::Value,
     span: Span,
