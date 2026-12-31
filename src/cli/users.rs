@@ -1,6 +1,7 @@
 use crate::cli::user_builder::UserAndMetadata;
 use crate::cli::util::{
-    cluster_identifiers_from, get_active_cluster, validate_is_not_cloud, NuValueMap,
+    cluster_identifiers_from, ensure_not_empty, get_active_cluster, validate_is_not_cloud,
+    NuValueMap,
 };
 use crate::client::ManagementRequest;
 use crate::state::State;
@@ -11,11 +12,12 @@ use tokio::time::Instant;
 
 use crate::cli::error::{
     client_error_to_shell_error, deserialize_error, unexpected_status_code_error,
+    users_not_found_error,
 };
 use nu_engine::command_prelude::Call;
 use nu_protocol::engine::{Command, EngineState, Stack};
 use nu_protocol::{
-    Category, IntoPipelineData, PipelineData, ShellError, Signature, SyntaxShape, Value,
+    Category, IntoPipelineData, PipelineData, ShellError, Signature, Span, SyntaxShape, Value,
 };
 
 #[derive(Clone)]
@@ -138,5 +140,9 @@ fn users_get_all(
         results.append(&mut stream);
     }
 
-    Ok(Value::list(results, span).into_pipeline_data())
+    Ok(Value::list(finish_list(results, span)?, span).into_pipeline_data())
+}
+
+pub(super) fn finish_list(results: Vec<Value>, span: Span) -> Result<Vec<Value>, ShellError> {
+    ensure_not_empty(results, || users_not_found_error(span))
 }

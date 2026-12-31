@@ -1,5 +1,6 @@
 use crate::cli::util::{
-    cluster_identifiers_from, find_org_project_cluster_ids, get_active_cluster, NuValueMap,
+    cluster_identifiers_from, ensure_not_empty, find_org_project_cluster_ids, get_active_cluster,
+    NuValueMap,
 };
 use crate::client::ManagementRequest;
 use crate::state::State;
@@ -11,8 +12,8 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::cli::error::{
-    client_error_to_shell_error, deserialize_error, no_active_bucket_error,
-    unexpected_status_code_error,
+    client_error_to_shell_error, collections_not_found_error, deserialize_error,
+    no_active_bucket_error, unexpected_status_code_error,
 };
 use crate::client::cloud::CollectionNamespace;
 use crate::client::cloud_json::Collection;
@@ -88,11 +89,15 @@ fn collections_get(
     let guard = state.lock().unwrap();
 
     let mut results: Vec<Value> = vec![];
+    let mut last_bucket = String::new();
+    let mut last_scope = String::new();
     for identifier in cluster_identifiers {
         let active_cluster = get_active_cluster(identifier.clone(), &guard, span)?;
 
         let bucket = get_bucket_or_active(active_cluster, engine_state, stack, call)?;
         let scope = get_scope_or_active(active_cluster, engine_state, stack, call)?;
+        last_bucket = bucket.clone();
+        last_scope = scope.clone();
 
         debug!(
             "Running collections get for bucket {:?}, scope {:?}",
@@ -147,9 +152,20 @@ fn collections_get(
         }
     }
 
-    Ok(Value::list(results, span).into_pipeline_data())
+    Ok(
+        Value::list(finish_list(results, last_bucket, last_scope, span)?, span)
+            .into_pipeline_data(),
+    )
 }
 
+pub(super) fn finish_list(
+    results: Vec<Value>,
+    bucket: String,
+    scope: String,
+    span: Span,
+) -> Result<Vec<Value>, ShellError> {
+    ensure_not_empty(results, || collections_not_found_error(bucket, scope, span))
+}
 pub fn get_bucket_or_active(
     active_cluster: &RemoteCluster,
     engine_state: &EngineState,

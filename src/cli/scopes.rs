@@ -1,9 +1,11 @@
 use crate::cli::collections::{get_bucket_or_active, Manifest};
 use crate::cli::error::{
-    client_error_to_shell_error, deserialize_error, unexpected_status_code_error,
+    client_error_to_shell_error, deserialize_error, scopes_not_found_error,
+    unexpected_status_code_error,
 };
 use crate::cli::util::{
-    cluster_identifiers_from, find_org_project_cluster_ids, get_active_cluster, NuValueMap,
+    cluster_identifiers_from, ensure_not_empty, find_org_project_cluster_ids, get_active_cluster,
+    NuValueMap,
 };
 use crate::client::ManagementRequest;
 use crate::remote_cluster::RemoteCluster;
@@ -82,10 +84,12 @@ fn run(
     let guard = state.lock().unwrap();
 
     let mut results: Vec<Value> = vec![];
+    let mut last_bucket = String::new();
     for identifier in cluster_identifiers {
         let active_cluster = get_active_cluster(identifier.clone(), &guard, span)?;
 
         let bucket = get_bucket_or_active(active_cluster, engine_state, stack, call)?;
+        last_bucket = bucket.clone();
 
         debug!("Running scopes get for bucket {:?}", &bucket);
 
@@ -126,9 +130,16 @@ fn run(
         }
     }
 
-    Ok(Value::list(results, span).into_pipeline_data())
+    Ok(Value::list(finish_list(results, last_bucket, span)?, span).into_pipeline_data())
 }
 
+pub(super) fn finish_list(
+    results: Vec<Value>,
+    bucket: String,
+    span: Span,
+) -> Result<Vec<Value>, ShellError> {
+    ensure_not_empty(results, || scopes_not_found_error(bucket, span))
+}
 fn get_server_scopes(
     cluster: &RemoteCluster,
     bucket: String,

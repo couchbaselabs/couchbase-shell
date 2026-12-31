@@ -1,6 +1,6 @@
 use crate::cli::buckets_builder::{BucketSettings, JSONBucketSettings};
 use crate::cli::buckets_get::bucket_to_nu_value;
-use crate::cli::util::{cluster_identifiers_from, get_active_cluster};
+use crate::cli::util::{cluster_identifiers_from, ensure_not_empty, get_active_cluster};
 use crate::client::ManagementRequest;
 use crate::state::State;
 use log::debug;
@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 use tokio::time::Instant;
 
 use crate::cli::error::{
-    client_error_to_shell_error, deserialize_error, malformed_response_error,
-    unexpected_status_code_error,
+    buckets_not_found_error, client_error_to_shell_error, deserialize_error,
+    malformed_response_error, unexpected_status_code_error,
 };
 use crate::remote_cluster::RemoteCluster;
 use nu_engine::command_prelude::Call;
@@ -92,9 +92,12 @@ fn buckets_get_all(
         }
     }
 
-    Ok(Value::list(results, span).into_pipeline_data())
+    Ok(Value::list(finish_list(results, span)?, span).into_pipeline_data())
 }
 
+pub(super) fn finish_list(results: Vec<Value>, span: Span) -> Result<Vec<Value>, ShellError> {
+    ensure_not_empty(results, || buckets_not_found_error(span))
+}
 pub fn get_buckets(
     cluster: &RemoteCluster,
     signals: Signals,

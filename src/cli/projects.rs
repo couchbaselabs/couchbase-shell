@@ -1,14 +1,13 @@
-use crate::cli::util::find_org_id;
-use crate::cli::util::NuValueMap;
+use crate::cli::util::{ensure_not_empty, find_org_id, NuValueMap};
 use crate::state::State;
 use log::debug;
 use nu_engine::CallExt;
 use std::sync::{Arc, Mutex};
 
-use crate::cli::error::client_error_to_shell_error;
+use crate::cli::error::{client_error_to_shell_error, projects_not_found_error};
 use nu_engine::command_prelude::Call;
 use nu_protocol::engine::{Command, EngineState, Stack};
-use nu_protocol::{Category, IntoPipelineData, PipelineData, ShellError, Signature, Value};
+use nu_protocol::{Category, IntoPipelineData, PipelineData, ShellError, Signature, Span, Value};
 
 #[derive(Clone)]
 pub struct Projects {
@@ -65,6 +64,9 @@ fn projects(
     let client = control.client();
 
     let org_id = find_org_id(signals.clone(), &client, span)?;
+    let organization = guard
+        .active_capella_org_name()
+        .unwrap_or_else(|| org_id.clone());
 
     let projects = client
         .list_projects(org_id, signals)
@@ -86,5 +88,13 @@ fn projects(
         results.push(collected.into_value(span))
     }
 
-    Ok(Value::list(results, span).into_pipeline_data())
+    Ok(Value::list(finish_list(results, organization, span)?, span).into_pipeline_data())
+}
+
+pub(super) fn finish_list(
+    results: Vec<Value>,
+    organization: String,
+    span: Span,
+) -> Result<Vec<Value>, ShellError> {
+    ensure_not_empty(results, || projects_not_found_error(organization, span))
 }

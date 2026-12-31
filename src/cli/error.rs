@@ -181,6 +181,12 @@ pub enum CBShellError {
         project: String,
         span: Span,
     },
+    NoEntitiesFound {
+        entity: String,
+        context: Option<String>,
+        help: Option<String>,
+        span: Span,
+    },
     CustomBaseNotSupported {
         provider: String,
     },
@@ -285,6 +291,13 @@ impl From<CBShellError> for ShellError {
             CBShellError::ColumnarClustersNotFound {project, span} => {
                 spanned_shell_error(format!("No columnar clusters found in project {}", project), "You can change the active project with the `cb-env project` command".to_string(), span)
             }
+            CBShellError::NoEntitiesFound { entity, context, help, span } => {
+                let message = match context {
+                    Some(context) => format!("No {} found in {}", entity, context),
+                    None => format!("No {} found", entity),
+                };
+                spanned_shell_error(message, help, span)
+            }
             CBShellError::CustomBaseNotSupported { provider } => {
                 spanned_shell_error(format!("{} does not support custom api base", provider), "Either remove `api_base` entry from the config file or use the provider OpenAI".to_string(), None)
             }
@@ -380,6 +393,103 @@ pub fn insufficient_columnar_permissions_error(span: Span) -> ShellError {
 
 pub fn columnar_clusters_not_found_error(project: String, span: Span) -> ShellError {
     CBShellError::ColumnarClustersNotFound { project, span }.into()
+}
+
+pub fn no_entities_found_error(
+    entity: impl Into<String>,
+    context: impl Into<Option<String>>,
+    help: impl Into<String>,
+    span: Span,
+) -> ShellError {
+    CBShellError::NoEntitiesFound {
+        entity: entity.into(),
+        context: context.into(),
+        help: Some(help.into()),
+        span,
+    }
+    .into()
+}
+
+pub const BUCKETS_NOT_FOUND_HELP: &str =
+    "Check that the active cluster has buckets and that your user has permission to list them";
+pub const CLUSTERS_NOT_FOUND_HELP: &str =
+    "You can change the active project with the `cb-env project` command";
+pub const CREDENTIALS_NOT_FOUND_HELP: &str =
+    "You can create credentials with the `credentials create` command";
+pub const COLLECTIONS_NOT_FOUND_HELP: &str =
+    "Check that the bucket and scope exist and that your user has permission to list collections";
+pub const SCOPES_NOT_FOUND_HELP: &str =
+    "Check that the bucket exists and that your user has permission to list scopes";
+pub const USERS_NOT_FOUND_HELP: &str =
+    "Check that the cluster has users and that your user has permission to list them";
+pub const PROJECTS_NOT_FOUND_HELP: &str =
+    "Check that the organization has projects and that your API key has permission to list them";
+pub const ANALYTICS_NOT_FOUND_HELP: &str =
+    "Check that the active cluster has the Analytics service enabled and that your user has permission to query it";
+pub const QUERY_INDEXES_NOT_FOUND_HELP: &str =
+    "Check that the active cluster has the Query service enabled and that your user has permission to list indexes";
+pub const COLUMNAR_DATABASES_NOT_FOUND_HELP: &str =
+    "Check that the active cluster is a Columnar analytics cluster and that your user has permission to list databases";
+
+pub fn buckets_not_found_error(span: Span) -> ShellError {
+    no_entities_found_error("buckets", None, BUCKETS_NOT_FOUND_HELP, span)
+}
+pub fn clusters_not_found_error(project: String, span: Span) -> ShellError {
+    no_entities_found_error(
+        "clusters",
+        format!("project {}", project),
+        CLUSTERS_NOT_FOUND_HELP,
+        span,
+    )
+}
+pub fn credentials_not_found_error(cluster: String, span: Span) -> ShellError {
+    no_entities_found_error(
+        "credentials",
+        format!("cluster {}", cluster),
+        CREDENTIALS_NOT_FOUND_HELP,
+        span,
+    )
+}
+pub fn collections_not_found_error(bucket: String, scope: String, span: Span) -> ShellError {
+    no_entities_found_error(
+        "collections",
+        format!("scope {} of bucket {}", scope, bucket),
+        COLLECTIONS_NOT_FOUND_HELP,
+        span,
+    )
+}
+pub fn scopes_not_found_error(bucket: String, span: Span) -> ShellError {
+    no_entities_found_error(
+        "scopes",
+        format!("bucket {}", bucket),
+        SCOPES_NOT_FOUND_HELP,
+        span,
+    )
+}
+pub fn users_not_found_error(span: Span) -> ShellError {
+    no_entities_found_error("users", None, USERS_NOT_FOUND_HELP, span)
+}
+pub fn projects_not_found_error(organization: String, span: Span) -> ShellError {
+    no_entities_found_error(
+        "projects",
+        format!("organization {}", organization),
+        PROJECTS_NOT_FOUND_HELP,
+        span,
+    )
+}
+pub fn analytics_entities_not_found_error(entity: &str, span: Span) -> ShellError {
+    no_entities_found_error(entity, None, ANALYTICS_NOT_FOUND_HELP, span)
+}
+pub fn query_indexes_not_found_error(span: Span) -> ShellError {
+    no_entities_found_error("query indexes", None, QUERY_INDEXES_NOT_FOUND_HELP, span)
+}
+pub fn columnar_databases_not_found_error(span: Span) -> ShellError {
+    no_entities_found_error(
+        "columnar databases",
+        None,
+        COLUMNAR_DATABASES_NOT_FOUND_HELP,
+        span,
+    )
 }
 
 pub fn malformed_response_error(

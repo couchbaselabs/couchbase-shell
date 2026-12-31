@@ -1,12 +1,13 @@
 use crate::cli::client_error_to_shell_error;
+use crate::cli::error::credentials_not_found_error;
 use crate::cli::util::{
-    cluster_from_conn_str, cluster_identifiers_from, find_org_id, find_project_id,
-    get_active_cluster, NuValueMap,
+    cluster_from_conn_str, cluster_identifiers_from, ensure_not_empty, find_org_id,
+    find_project_id, get_active_cluster, NuValueMap,
 };
 use crate::state::State;
 use nu_protocol::engine::{Call, Command, EngineState, Stack};
 use nu_protocol::{
-    Category, IntoInterruptiblePipelineData, PipelineData, Record, ShellError, Signature,
+    Category, IntoInterruptiblePipelineData, PipelineData, Record, ShellError, Signature, Span,
     SyntaxShape, Value,
 };
 use std::sync::{Arc, Mutex};
@@ -67,7 +68,9 @@ fn credentials(
     let guard = state.lock().unwrap();
 
     let mut results: Vec<Value> = vec![];
+    let mut last_cluster = String::new();
     for identifier in cluster_identifiers {
+        last_cluster = identifier.clone();
         let cluster = get_active_cluster(identifier.clone(), &guard, span)?;
 
         let org = guard.named_or_active_org(cluster.capella_org())?;
@@ -138,5 +141,13 @@ fn credentials(
         }
     }
 
-    Ok(results.into_pipeline_data(span, signals))
+    Ok(finish_list(results, last_cluster, span)?.into_pipeline_data(span, signals))
+}
+
+pub(super) fn finish_list(
+    results: Vec<Value>,
+    cluster: String,
+    span: Span,
+) -> Result<Vec<Value>, ShellError> {
+    ensure_not_empty(results, || credentials_not_found_error(cluster, span))
 }

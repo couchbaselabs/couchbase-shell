@@ -27,9 +27,8 @@ Create a collection with the name supplied:
 ```
 👤 Charlie 🏠 local in 🗄 my-bucket.my-scope._default
 > collections
-╭────────────╮
-│ empty list │
-╰────────────╯
+Error:   × No collections found in scope my-scope of bucket my-bucket
+help: Check that the bucket and scope exist and that your user has permission to list collections
 👤 Charlie 🏠 local in 🗄 my-bucket.my-scope._default
 > collections create new-collection
 👤 Charlie 🏠 local in 🗄 my-bucket.my-scope._default
@@ -57,7 +56,6 @@ Drop the collection matching the name given:
 > collections drop new-collection
 👤 Charlie 🏠 local in 🗄 default.my-scope._default
 > collections
-╭────────────╮
-│ empty list │
-╰────────────╯
+Error:   × No collections found in scope my-scope of bucket default
+help: Check that the bucket and scope exist and that your user has permission to list collections
 ```

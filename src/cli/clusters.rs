@@ -1,11 +1,13 @@
-use crate::cli::error::client_error_to_shell_error;
-use crate::cli::util::{convert_json_value_to_nu_value, find_org_id, find_project_id, NuValueMap};
+use crate::cli::error::{client_error_to_shell_error, clusters_not_found_error};
+use crate::cli::util::{
+    convert_json_value_to_nu_value, ensure_not_empty, find_org_id, find_project_id, NuValueMap,
+};
 use crate::state::State;
 use nu_engine::command_prelude::Call;
 use nu_engine::CallExt;
 use nu_protocol::engine::{Command, EngineState, Stack};
 use nu_protocol::{
-    Category, IntoPipelineData, PipelineData, ShellError, Signature, SyntaxShape, Value,
+    Category, IntoPipelineData, PipelineData, ShellError, Signature, Span, SyntaxShape, Value,
 };
 use std::sync::{Arc, Mutex};
 
@@ -77,7 +79,13 @@ fn clusters(
     let client = control.client();
 
     let org_id = find_org_id(signals.clone(), &client, span)?;
-    let project_id = find_project_id(signals.clone(), project, &client, span, org_id.clone())?;
+    let project_id = find_project_id(
+        signals.clone(),
+        project.clone(),
+        &client,
+        span,
+        org_id.clone(),
+    )?;
 
     let clusters = client
         .list_clusters(org_id, project_id, signals)
@@ -100,5 +108,13 @@ fn clusters(
         results.push(collected.into_value(span))
     }
 
-    Ok(Value::list(results, span).into_pipeline_data())
+    Ok(Value::list(finish_list(results, project, span)?, span).into_pipeline_data())
+}
+
+pub(super) fn finish_list(
+    results: Vec<Value>,
+    project: String,
+    span: Span,
+) -> Result<Vec<Value>, ShellError> {
+    ensure_not_empty(results, || clusters_not_found_error(project, span))
 }
