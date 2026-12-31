@@ -103,7 +103,11 @@ impl CapellaClient {
             res_builder = res_builder.body(p);
         }
 
-        debug!("Performing Capella management request {:?}", &res_builder);
+        debug!(
+            "Performing Capella management request {} {}",
+            verb.as_str(),
+            path
+        );
 
         let rt = Runtime::new().unwrap();
         rt.block_on(async {
@@ -566,6 +570,31 @@ impl CapellaClient {
         Ok(())
     }
 
+    pub fn flush_bucket(
+        &self,
+        org_id: String,
+        project_id: String,
+        cluster_id: String,
+        bucket: String,
+        signals: Signals,
+    ) -> Result<(), ClientError> {
+        let request = CapellaRequest::BucketFlush {
+            org_id,
+            project_id,
+            cluster_id,
+            bucket_id: BASE64_STANDARD.encode(bucket),
+        };
+        let response = self.capella_request(request, signals)?;
+
+        if response.status() != 200 {
+            return Err(ClientError::RequestFailed {
+                reason: Some(response.content().into()),
+                key: None,
+            });
+        }
+        Ok(())
+    }
+
     pub fn load_sample_bucket(
         &self,
         org_id: String,
@@ -852,6 +881,12 @@ pub enum CapellaRequest {
         cluster_id: String,
         bucket_id: String,
     },
+    BucketFlush {
+        org_id: String,
+        project_id: String,
+        cluster_id: String,
+        bucket_id: String,
+    },
     BucketGet {
         org_id: String,
         project_id: String,
@@ -1050,6 +1085,17 @@ impl CapellaRequest {
                     org_id, project_id, cluster_id, bucket_id
                 )
             }
+            Self::BucketFlush {
+                org_id,
+                project_id,
+                cluster_id,
+                bucket_id,
+            } => {
+                format!(
+                    "/v4/organizations/{}/projects/{}/clusters/{}/buckets/{}/flush",
+                    org_id, project_id, cluster_id, bucket_id
+                )
+            }
             Self::BucketGet {
                 org_id,
                 project_id,
@@ -1218,6 +1264,7 @@ impl CapellaRequest {
             Self::ColumnarClusterList { .. } => HttpVerb::Get,
             Self::BucketCreate { .. } => HttpVerb::Post,
             Self::BucketDelete { .. } => HttpVerb::Delete,
+            Self::BucketFlush { .. } => HttpVerb::Put,
             Self::BucketGet { .. } => HttpVerb::Get,
             Self::BucketLoadSample { .. } => HttpVerb::Post,
             Self::BucketList { .. } => HttpVerb::Get,
@@ -1290,6 +1337,78 @@ impl CollectionNamespace {
             cluster_id,
             bucket_id: BASE64_STANDARD.encode(bucket),
             scope,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{MockResponse, MockServer};
+
+    fn capella_client(server: &MockServer) -> CapellaClient {
+        CapellaClient::new(
+            "test-secret-key".to_string(),
+            "test-access-key".to_string(),
+            server.endpoint().to_string(),
+            Duration::from_secs(10),
+        )
+    }
+
+    fn flush_travel_sample(client: &CapellaClient) -> Result<(), ClientError> {
+        client.flush_bucket(
+            "org-id".to_string(),
+            "project-id".to_string(),
+            "cluster-id".to_string(),
+            "travel-sample".to_string(),
+            Signals::empty(),
+        )
+    }
+
+    #[test]
+    fn flush_bucket_calls_capella_flush_endpoint() {
+        let server = MockServer::start(vec![MockResponse::new(200, "")]);
+        let client = capella_client(&server);
+
+        flush_travel_sample(&client).expect("flushing a Capella bucket should succeed");
+
+        let request = server.next_request();
+        assert_eq!("PUT", request.method);
+        assert_eq!(
+            format!(
+                "/v4/organizations/org-id/projects/project-id/clusters/cluster-id/buckets/{}/flush",
+                BASE64_STANDARD.encode("travel-sample")
+            ),
+            request.path
+        );
+        assert_eq!(
+            Some("Bearer test-secret-key"),
+            request.header("authorization")
+        );
+        assert!(request.body.is_empty());
+    }
+
+    #[test]
+    fn flush_bucket_returns_capella_error_responses() {
+        let body = r#"{"error":"Bucket flush is disabled"}"#;
+        for status in [403, 404, 422, 429, 500] {
+            let server = MockServer::start(vec![MockResponse::new(status, body)]);
+            let client = capella_client(&server);
+
+            let result = flush_travel_sample(&client);
+
+            assert_eq!(
+                Err(ClientError::RequestFailed {
+                    reason: Some(body.to_string()),
+                    key: None,
+                }),
+                result,
+                "unexpected result for status {}",
+                status
+            );
+            let request = server.next_request();
+            assert_eq!("PUT", request.method);
+            assert!(request.path.ends_with("/flush"));
         }
     }
 }

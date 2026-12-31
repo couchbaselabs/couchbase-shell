@@ -12,6 +12,8 @@ mod remote_cluster;
 mod state;
 #[cfg(unix)]
 mod terminal;
+#[cfg(test)]
+mod test_support;
 mod tutorial;
 
 use crate::cli::*;
